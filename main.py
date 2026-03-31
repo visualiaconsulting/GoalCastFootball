@@ -323,14 +323,41 @@ def main_loop(
             choice = ui.print_main_menu()
 
             if choice == "1":
-                # Ver todas las predicciones
-                ui.print_predictions(predictions)
+                # Ver todas las predicciones con opcion de detalle
+                while True:
+                    shown = ui.print_predictions(predictions)
+                    if not shown:
+                        input("\nPresiona Enter para continuar...")
+                        break
+                    sel = ui.prompt_match_selection(len(shown))
+                    if sel is None:
+                        break
+                    ui.clear_screen()
+                    ui.print_header()
+                    ui.print_match_detail(shown[sel - 1])
+                    input("  Presiona Enter para volver a la lista...")
+                    ui.clear_screen()
+                    ui.print_header()
+                continue  # volver al bucle principal sin pausa extra
 
             elif choice == "2":
-                # Filtrar por competicion
+                # Filtrar por competicion con opcion de detalle
                 comp = ui.print_competition_menu(COMPETITIONS)
-                if comp:
-                    ui.print_predictions(predictions, comp)
+                while True:
+                    shown = ui.print_predictions(predictions, comp) if comp else ui.print_predictions(predictions)
+                    if not shown:
+                        input("\nPresiona Enter para continuar...")
+                        break
+                    sel = ui.prompt_match_selection(len(shown))
+                    if sel is None:
+                        break
+                    ui.clear_screen()
+                    ui.print_header()
+                    ui.print_match_detail(shown[sel - 1])
+                    input("  Presiona Enter para volver a la lista...")
+                    ui.clear_screen()
+                    ui.print_header()
+                continue  # volver al bucle principal sin pausa extra
 
             elif choice == "3":
                 # Actualizar datos desde la API

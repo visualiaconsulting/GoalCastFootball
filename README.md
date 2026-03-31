@@ -1,24 +1,38 @@
 # GoalCast ⚽
 
-> Predicciones estadísticas de partidos de fútbol usando modelos Poisson y ELO.
+> Predicciones estadísticas avanzadas de partidos de fútbol con modelos Poisson, ELO y simulación Monte Carlo.
 
 GoalCast analiza los próximos partidos de las principales ligas europeas y mundiales,
-calculando probabilidades de resultado mediante dos modelos estadísticos combinados.
-Incluye una interfaz de terminal interactiva y un dashboard web moderno.
+calculando probabilidades de resultado mediante múltiples modelos estadísticos combinados.
+Incluye una interfaz de terminal interactiva y un dashboard web moderno con análisis detallado.
 
 ---
 
 ## Características
 
+### Predicciones básicas
 - **Predicciones 1X2** — Victoria Local · Empate · Victoria Visitante
 - **Over/Under 2.5** — Probabilidad de más o menos de 2.5 goles en el partido
 - **Ambos Marcan (BTTS)** — Probabilidad de que ambos equipos anoten
 - **Top 5 marcadores exactos** — Los resultados más probables con su porcentaje
 - **Rating ELO dinámico** — Rating calibrado con resultados históricos y ventaja de local
 - **Índice de confianza** — Mide la solidez de cada pronóstico
+
+### Análisis detallado (nuevo)
+- **Matriz de marcadores 7×7** — Heatmap visual de probabilidades de cada marcador exacto
+- **Distribución de goles Poisson** — Gráfico de barras de probabilidad 0-6 goles por equipo
+- **Fuerza ofensiva/defensiva** — Métricas comparadas con el promedio de la liga
+- **Forma reciente** — Últimos 5 partidos de cada equipo con tendencia (mejorando/estable/empeorando)
+- **Historial directo (H2H)** — Enfrentamientos previos entre los dos equipos con estadísticas
+- **Simulación Monte Carlo** — 10,000 simulaciones con intervalos de confianza al 95%
+- **Matriz de correlación** — Correlación entre 13 mercados de apuesta para identificar combinaciones de valor
+- **Over/Under multi-línea** — Probabilidades para líneas 0.5, 1.5, 2.5, 3.5, 4.5
+
+### General
 - **9 competiciones gratuitas** — Premier League, Bundesliga, Serie A, Champions, y más
 - **Caché inteligente** — Minimiza llamadas a la API y respeta el rate limit de 10 req/min
 - **Doble interfaz** — Terminal interactiva (`main.py`) o dashboard web (`server.py`)
+- **Dashboard con tabs** — 8 secciones de análisis por partido en panel lateral deslizable
 
 ---
 
@@ -43,7 +57,7 @@ Real Madrid CF  vs  FC Bayern München   │  Champions League  │  07/04/2026
 | Capa | Tecnología |
 |---|---|
 | Servidor API | Python 3.10 + FastAPI + Uvicorn |
-| Modelos estadísticos | NumPy + SciPy (Poisson) · math stdlib (ELO) |
+| Modelos estadísticos | NumPy + SciPy (Poisson, Monte Carlo) · math stdlib (ELO) |
 | Dashboard web | React 18 + Vite 5 + Tailwind CSS 3 |
 | Datos | football-data.org API v4 (plan gratuito) |
 | Persistencia | JSON local (`matches.json`, `elo_ratings.json`) |
@@ -63,8 +77,8 @@ Real Madrid CF  vs  FC Bayern München   │  Champions League  │  07/04/2026
 ### 1. Clonar el repositorio
 
 ```bash
-git clone https://github.com/TU_USUARIO/goalcast.git
-cd goalcast
+git clone https://github.com/visualiaconsulting/GoalCastFootball.git
+cd GoalCastFootball
 ```
 
 ### 2. Configurar la API key
@@ -132,6 +146,8 @@ Menú interactivo en consola con las opciones:
 | `GET` | `/api/competitions` | Ligas con partidos pendientes |
 | `GET` | `/api/matches?competition=PL` | Partidos futuros (filtrable) |
 | `GET` | `/api/predictions?competition=PL` | Predicciones calculadas |
+| `GET` | `/api/predictions/{match_id}` | Predicción de un partido concreto |
+| `GET` | `/api/match-detail/{match_id}` | **Análisis ultra-detallado** (matriz, Monte Carlo, H2H, forma, correlación) |
 | `POST` | `/api/refresh` | Descarga datos frescos y recalcula |
 
 Documentación interactiva Swagger: **http://localhost:8000/docs**
@@ -214,6 +230,28 @@ nuevo_rating = rating_actual + K × (resultado_real − E_local)
 
 Implementado en `models/elo.py`.
 
+### Simulación Monte Carlo
+
+Ejecuta 10,000 simulaciones del partido usando muestreo aleatorio de Poisson:
+
+```
+goles_local     ~ Poisson(λ_local)
+goles_visitante ~ Poisson(λ_visitante)
+```
+
+Proporciona intervalos de confianza al 95% (bootstrap), percentiles de goles totales
+(P5, P25, P50, P75, P95), y probabilidades Over/Under para múltiples líneas.
+
+Implementado en `models/monte_carlo.py`.
+
+### Matriz de correlación
+
+Calcula la correlación phi entre 13 mercados de apuesta usando la matriz de
+probabilidades de Poisson. Identifica combinaciones de apuestas con mayor
+probabilidad conjunta y "edge" vs independencia.
+
+Implementado en `models/correlation.py`.
+
 ### Predicción combinada
 
 ```
@@ -244,7 +282,10 @@ goalcast/
 ├── models/
 │   ├── poisson.py            # Modelo de distribución Poisson
 │   ├── elo.py                # Sistema de rating ELO
-│   └── predictor.py          # MatchPredictor → MatchPrediction (dataclass)
+│   ├── predictor.py          # MatchPredictor → MatchPrediction (dataclass)
+│   ├── form_analyzer.py      # Forma reciente y historial H2H
+│   ├── monte_carlo.py        # Simulación Monte Carlo (10,000 iteraciones)
+│   └── correlation.py        # Matriz de correlación entre mercados
 │
 ├── data/
 │   ├── repository.py         # MatchRepository: lectura/escritura JSON
@@ -268,7 +309,15 @@ goalcast/
     │   │   ├── LeagueFilter.jsx
     │   │   ├── MatchTable.jsx
     │   │   ├── PredictionsTable.jsx
-    │   │   └── ProbabilityBar.jsx
+    │   │   ├── MatchDetailPanel.jsx    # Panel con 8 tabs
+    │   │   ├── ProbabilityBar.jsx
+    │   │   ├── ScoreMatrix.jsx         # Heatmap 7×7
+    │   │   ├── GoalDistribution.jsx    # Barras Poisson
+    │   │   ├── CorrelationHeatmap.jsx  # Correlación mercados
+    │   │   ├── H2HAnalysis.jsx         # Historial directo
+    │   │   ├── TeamForm.jsx            # Forma reciente
+    │   │   ├── StrengthMetrics.jsx     # Fuerza ofensiva/defensiva
+    │   │   └── MonteCarloResults.jsx   # Simulación Monte Carlo
     │   ├── hooks/useMatches.js
     │   └── utils/format.js
     └── dist/                 # Build de producción (servido por FastAPI)
@@ -304,6 +353,8 @@ y el modelo ELO (expected score, actualización de ratings, probabilidades 1X2).
 - **Delay de datos en vivo**: 1 minuto (no afecta: solo usamos `SCHEDULED`)
 - **Sin estadísticas avanzadas**: el modelo usa únicamente resultados históricos
   (no hay datos de tiros, posesión, xG, etc.)
+- **Monte Carlo**: las simulaciones son Poisson puras; no incluyen correlación
+  entre goles ni factores contextuales (lesiones, clima, etc.)
 
 ---
 

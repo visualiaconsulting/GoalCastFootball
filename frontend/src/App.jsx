@@ -3,6 +3,7 @@ import Header from './components/Header'
 import LeagueFilter from './components/LeagueFilter'
 import MatchTable from './components/MatchTable'
 import PredictionsTable from './components/PredictionsTable'
+import MatchDetailPanel from './components/MatchDetailPanel'
 import LoadingSpinner from './components/LoadingSpinner'
 import { formatRelative, COMP_NAMES, COMP_FLAGS } from './utils/format'
 
@@ -18,6 +19,11 @@ export default function App() {
     // Fase
     phase,
     selectedComp,
+    // Detalle de partido
+    selectedMatch,
+    loadingMatch,
+    selectMatch,
+    closeMatch,
     // Filtros overview
     filterComp, setFilterComp,
     searchText, setSearchText,
@@ -126,12 +132,22 @@ export default function App() {
                 predictions={predictions}
                 competition={selectedComp}
                 onBack={goToOverview}
+                onSelectMatch={selectMatch}
               />
             )}
           </>
         )}
 
       </main>
+
+      {/* ── Panel de detalle de partido ──────────────────────────────────── */}
+      {(selectedMatch || loadingMatch) && (
+        <MatchDetailPanel
+          match={selectedMatch}
+          onClose={closeMatch}
+          loading={loadingMatch}
+        />
+      )}
 
       {/* Footer */}
       <footer className="border-t border-gray-800 mt-auto py-4 px-6 text-center text-xs text-gray-600">

@@ -39,3 +39,13 @@ export function refreshData() {
 export function fetchStatus() {
   return apiFetch('/api/status')
 }
+
+/** GET /api/predictions/:matchId — detalle de un partido concreto */
+export function fetchPrediction(matchId) {
+  return apiFetch(`/api/predictions/${matchId}`)
+}
+
+/** GET /api/match-detail/:matchId — analisis ultra-detallado */
+export function fetchMatchDetail(matchId) {
+  return apiFetch(`/api/match-detail/${matchId}`)
+}

@@ -39,13 +39,17 @@ function ConfidenceBar({ value }) {
 }
 
 /** Fila de predicción */
-function PredictionRow({ pred }) {
+function PredictionRow({ pred, onSelectMatch }) {
   const flag = COMP_FLAGS[pred.competition] ?? '🏆'
   const hasData = !pred.insufficient_data
 
   return (
-    <tr className={`border-b border-gray-800 hover:bg-gray-800/40 transition-colors
-                    ${pred.insufficient_data ? 'opacity-60' : ''}`}>
+    <tr
+      className={`border-b border-gray-800 hover:bg-gray-800/40 transition-colors cursor-pointer
+                  ${pred.insufficient_data ? 'opacity-60' : ''}`}
+      onClick={() => pred.match_id && onSelectMatch?.(pred.match_id)}
+      title={pred.match_id ? 'Ver análisis detallado' : undefined}
+    >
 
       {/* Fecha */}
       <td className="px-3 py-3 text-xs text-gray-400 whitespace-nowrap">
@@ -148,7 +152,7 @@ function PredictionRow({ pred }) {
  * Tabla de predicciones (fase 'predictions').
  * Muestra los resultados del análisis de una liga.
  */
-export default function PredictionsTable({ predictions, competition, onBack }) {
+export default function PredictionsTable({ predictions, competition, onBack, onSelectMatch }) {
   if (!predictions.length) {
     return (
       <div className="card p-12 text-center">
@@ -236,7 +240,7 @@ export default function PredictionsTable({ predictions, competition, onBack }) {
             </thead>
             <tbody>
               {predictions.map((pred, i) => (
-                <PredictionRow key={`${pred.home_team}-${pred.away_team}-${pred.match_date}-${i}`} pred={pred} />
+                <PredictionRow key={`${pred.home_team}-${pred.away_team}-${pred.match_date}-${i}`} pred={pred} onSelectMatch={onSelectMatch} />
               ))}
             </tbody>
           </table>

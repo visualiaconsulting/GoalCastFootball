@@ -67,6 +67,26 @@ export function formatDate(isoStr) {
 }
 
 /**
+ * Formatea una fecha ISO-8601 a formato largo: "Lunes 10/04/2026 21:00 UTC"
+ */
+export function formatDateLong(isoStr) {
+  if (!isoStr) return '—'
+  try {
+    const d = new Date(isoStr)
+    const days = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado']
+    const dayName = days[d.getUTCDay()]
+    const day  = String(d.getUTCDate()).padStart(2, '0')
+    const mon  = String(d.getUTCMonth() + 1).padStart(2, '0')
+    const yr   = d.getUTCFullYear()
+    const hrs  = String(d.getUTCHours()).padStart(2, '0')
+    const mins = String(d.getUTCMinutes()).padStart(2, '0')
+    return `${dayName} ${day}/${mon}/${yr} ${hrs}:${mins} UTC`
+  } catch {
+    return isoStr
+  }
+}
+
+/**
  * Formatea fecha relativa a "Hace X min/horas"
  */
 export function formatRelative(isoStr) {

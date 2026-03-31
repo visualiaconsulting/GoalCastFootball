@@ -183,6 +183,24 @@ class MatchRepository:
             or needle in m.get("away_team", "").lower()
         ]
 
+    def get_match_by_id(self, match_id: int) -> Optional[dict]:
+        """Devuelve un partido concreto por su ``match_id``.
+
+        Parameters
+        ----------
+        match_id:
+            Identificador unico del partido.
+
+        Returns
+        -------
+        dict or None
+            Diccionario del partido, o ``None`` si no existe.
+        """
+        for m in self.load_matches():
+            if m.get("match_id") == match_id:
+                return m
+        return None
+
     def get_competition_matches(self, competition_code: str) -> list[dict]:
         """Filtra partidos de una competicion concreta.
 

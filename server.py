@@ -34,6 +34,9 @@ from data.repository import MatchRepository
 from models.poisson import PoissonModel
 from models.elo import EloModel
 from models.predictor import MatchPredictor, MatchPrediction
+from models.form_analyzer import get_recent_form, get_head_to_head
+from models.correlation import build_correlation_matrix
+from models.monte_carlo import monte_carlo_simulate
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -175,7 +178,10 @@ def _prediction_to_dict(pred: MatchPrediction) -> dict:
     for key in ("home_win", "draw", "away_win", "over_25", "under_25",
                 "btts_yes", "btts_no", "expected_home_goals", "expected_away_goals",
                 "home_elo", "away_elo", "poisson_home_win", "poisson_draw",
-                "poisson_away_win", "elo_home_win", "elo_draw", "elo_away_win"):
+                "poisson_away_win", "elo_home_win", "elo_draw", "elo_away_win",
+                "home_attack_strength", "home_defense_strength",
+                "away_attack_strength", "away_defense_strength",
+                "league_avg_home_goals", "league_avg_away_goals"):
         if key in d:
             d[key] = round(d[key], 4)
     d["confidence"] = round(pred.confidence, 1)
@@ -281,6 +287,107 @@ def get_predictions(competition: Optional[str] = Query(None)):
         "competition": competition,
         "last_update": state.repository.get_last_update(),
     }
+
+
+@app.get("/api/predictions/{match_id}")
+def get_prediction_by_id(match_id: int):
+    """
+    Detalle completo de la prediccion de un partido concreto.
+    Devuelve el mismo dict que /api/predictions pero para un solo partido,
+    identificado por su match_id.
+    """
+    pred = next((p for p in _predictions_cache if p.match_id == match_id), None)
+    if pred is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No se encontro prediccion para el partido {match_id}",
+        )
+    return _prediction_to_dict(pred)
+
+
+@app.get("/api/match-detail/{match_id}")
+def get_match_detail(match_id: int):
+    """
+    Analisis ultra-detallado de un partido concreto.
+    Incluye:
+    - Matriz completa de marcadores (7x7)
+    - Distribucion de goles individual (Poisson)
+    - Fuerza ofensiva/defensiva de cada equipo
+    - Forma reciente (ultimos 5 partidos)
+    - Historial directo (H2H)
+    - Simulacion Monte Carlo (10,000 iteraciones)
+    - Matriz de correlacion entre mercados de apuesta
+    """
+    import numpy as np
+
+    pred = next((p for p in _predictions_cache if p.match_id == match_id), None)
+    if pred is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No se encontro prediccion para el partido {match_id}",
+        )
+
+    all_matches = state.repository.load_matches()
+    comp_matches = [
+        m for m in all_matches
+        if m.get("competition", "").upper() == pred.competition.upper()
+    ]
+
+    # ---- Forma reciente ----
+    home_form = get_recent_form(pred.home_team, all_matches)
+    away_form = get_recent_form(pred.away_team, all_matches)
+
+    # ---- Head-to-Head ----
+    h2h = get_head_to_head(pred.home_team, pred.away_team, all_matches)
+
+    # ---- Monte Carlo ----
+    mc = monte_carlo_simulate(
+        lambda_home=pred.expected_home_goals,
+        lambda_away=pred.expected_away_goals,
+    )
+
+    # ---- Correlacion ----
+    # Reconstruir matriz de score para correlacion
+    size = len(pred.score_matrix) if pred.score_matrix else 7
+    if pred.score_matrix:
+        score_matrix = np.array(pred.score_matrix)
+    else:
+        score_matrix = state.predictor.poisson.generate_score_matrix(
+            pred.expected_home_goals, pred.expected_away_goals,
+        )
+
+    corr = build_correlation_matrix(
+        score_matrix=score_matrix,
+        home_win=pred.home_win,
+        draw=pred.draw,
+        away_win=pred.away_win,
+        over_25=pred.over_25,
+        btts_yes=pred.btts_yes,
+        lambda_home=pred.expected_home_goals,
+        lambda_away=pred.expected_away_goals,
+    )
+
+    # ---- Distribucion de goles (Poisson analitico) ----
+    from scipy.stats import poisson as poisson_dist
+    home_goals_dist = poisson_dist.pmf(
+        np.arange(size), pred.expected_home_goals
+    ).tolist()
+    away_goals_dist = poisson_dist.pmf(
+        np.arange(size), pred.expected_away_goals
+    ).tolist()
+
+    result = _prediction_to_dict(pred)
+    result["form"] = {
+        "home": home_form,
+        "away": away_form,
+    }
+    result["h2h"] = h2h
+    result["monte_carlo"] = mc
+    result["correlation"] = corr
+    result["home_goals_dist"] = [round(v, 4) for v in home_goals_dist]
+    result["away_goals_dist"] = [round(v, 4) for v in away_goals_dist]
+
+    return result
 
 
 @app.post("/api/refresh")

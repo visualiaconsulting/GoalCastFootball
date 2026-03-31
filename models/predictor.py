@@ -71,6 +71,9 @@ class MatchPrediction:
     # Bandera de datos insuficientes
     insufficient_data: bool = False
 
+    # Identificador unico del partido (del repositorio)
+    match_id: int = 0
+
     # Resultados individuales de cada modelo (transparencia)
     poisson_home_win: float = 0.0
     poisson_draw: float = 0.0
@@ -78,6 +81,39 @@ class MatchPrediction:
     elo_home_win: float = 0.0
     elo_draw: float = 0.0
     elo_away_win: float = 0.0
+
+    # ---- Campos extendidos para analisis detallado ----
+
+    # Matriz completa de marcadores (7x7 aplanada como lista de listas)
+    # score_matrix[h][a] = probabilidad de marcador h-a
+    score_matrix: list[list[float]] = field(default_factory=list)
+
+    # Distribucion de goles individual (0..6) para cada equipo
+    home_goals_dist: list[float] = field(default_factory=list)
+    away_goals_dist: list[float] = field(default_factory=list)
+
+    # Fuerza ofensiva/defensiva de cada equipo
+    home_attack_strength: float = 1.0
+    home_defense_strength: float = 1.0
+    away_attack_strength: float = 1.0
+    away_defense_strength: float = 1.0
+
+    # Promedios de liga para contexto
+    league_avg_home_goals: float = 0.0
+    league_avg_away_goals: float = 0.0
+
+    # Forma reciente de cada equipo (string tipo "WDLWW")
+    home_form: str = ""
+    away_form: str = ""
+
+    # Historial directo (H2H): lista de dicts serializables
+    h2h_matches: list[dict] = field(default_factory=list)
+
+    # Datos Monte Carlo
+    monte_carlo: dict = field(default_factory=dict)
+
+    # Datos de correlacion
+    correlation: dict = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -286,6 +322,21 @@ class MatchPredictor:
             elo_home_win=round(elo_result.get("home_win", 0.0), 4),
             elo_draw=round(elo_result.get("draw", 0.0), 4),
             elo_away_win=round(elo_result.get("away_win", 0.0), 4),
+            # Campos extendidos: se llenan en el endpoint de detalle
+            score_matrix=[],
+            home_goals_dist=[],
+            away_goals_dist=[],
+            home_attack_strength=poisson_result.get("home_attack_strength", 1.0),
+            home_defense_strength=poisson_result.get("home_defense_strength", 1.0),
+            away_attack_strength=poisson_result.get("away_attack_strength", 1.0),
+            away_defense_strength=poisson_result.get("away_defense_strength", 1.0),
+            league_avg_home_goals=poisson_result.get("league_avg_home", 0.0),
+            league_avg_away_goals=poisson_result.get("league_avg_away", 0.0),
+            home_form="",
+            away_form="",
+            h2h_matches=[],
+            monte_carlo={},
+            correlation={},
         )
 
     # ------------------------------------------------------------------
@@ -335,15 +386,16 @@ class MatchPredictor:
                     match_date=date,
                     historical_matches=historical_matches,
                 )
+                pred.match_id = match.get("match_id", 0)
                 predictions.append(pred)
             except Exception as exc:
                 logger.error(
                     "Error prediciendo %s vs %s: %s", home, away, exc,
                 )
                 # Generar prediccion fallback con datos neutrales
-                predictions.append(self._fallback_prediction(
-                    home, away, comp, date,
-                ))
+                fallback = self._fallback_prediction(home, away, comp, date)
+                fallback.match_id = match.get("match_id", 0)
+                predictions.append(fallback)
 
         logger.info(
             "Generadas %d predicciones de %d partidos programados.",
@@ -386,6 +438,38 @@ class MatchPredictor:
             result.setdefault(
                 "expected_away_goals", result.get("lambda_away", 1.1)
             )
+
+            # Campos extendidos: fuerza y promedios de liga
+            league_avg = self.poisson.calculate_league_averages(historical_matches)
+            home_str = self.poisson.calculate_team_strength(
+                home_team, historical_matches, league_avg,
+            )
+            away_str = self.poisson.calculate_team_strength(
+                away_team, historical_matches, league_avg,
+            )
+            result["home_attack_strength"] = home_str["attack_strength_home"]
+            result["home_defense_strength"] = home_str["defense_strength_home"]
+            result["away_attack_strength"] = away_str["attack_strength_away"]
+            result["away_defense_strength"] = away_str["defense_strength_away"]
+            result["league_avg_home"] = league_avg["avg_home_goals"]
+            result["league_avg_away"] = league_avg["avg_away_goals"]
+
+            # Matriz de marcadores y distribuciones individuales
+            lam_h = result.get("lambda_home", 1.3)
+            lam_a = result.get("lambda_away", 1.1)
+            matrix = self.poisson.generate_score_matrix(lam_h, lam_a)
+            result["score_matrix"] = matrix.tolist()
+
+            import numpy as np
+            from scipy.stats import poisson as poisson_dist
+            size = self.poisson.max_goals + 1
+            result["home_goals_dist"] = poisson_dist.pmf(
+                np.arange(size), lam_h
+            ).tolist()
+            result["away_goals_dist"] = poisson_dist.pmf(
+                np.arange(size), lam_a
+            ).tolist()
+
             return result
         except Exception as exc:
             logger.warning(

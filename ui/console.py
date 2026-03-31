@@ -302,7 +302,7 @@ class ConsoleUI:
         self,
         predictions: list[MatchPrediction],
         competition_filter: Optional[str] = None,
-    ) -> None:
+    ) -> list[MatchPrediction]:
         """
         Muestra las predicciones agrupadas por competicion.
 
@@ -310,6 +310,10 @@ class ConsoleUI:
             predictions: Lista completa de predicciones.
             competition_filter:
                 Si se indica, solo muestra partidos de esa competicion.
+
+        Returns:
+            Lista ordenada de predicciones tal como fueron mostradas,
+            para que el llamador pueda indexarlas por numero (1-based).
         """
         # Filtrar
         if competition_filter:
@@ -319,18 +323,25 @@ class ConsoleUI:
 
         if not filtered:
             self.print_no_data_matches()
-            return
+            return []
 
-        # Agrupar por competicion
+        # Agrupar por competicion (mismo orden que la pantalla)
         sorted_preds = sorted(filtered, key=lambda p: p.competition)
+
+        # Contador global para numerar todos los partidos de corrido
+        counter = [0]  # lista mutable para pasar por referencia a helper
+
         for comp_code, group_iter in groupby(sorted_preds, key=lambda p: p.competition):
             group = list(group_iter)
-            self._print_competition_block(comp_code, group)
+            self._print_competition_block(comp_code, group, counter)
+
+        return sorted_preds
 
     def _print_competition_block(
         self,
         comp_code: str,
         matches: list[MatchPrediction],
+        counter: list[int],
     ) -> None:
         """Imprime un bloque completo para una competicion."""
         w = BOX_WIDTH
@@ -343,7 +354,8 @@ class ConsoleUI:
         print(f"  \u251c{'─' * w}\u2524")
 
         for i, pred in enumerate(matches):
-            self._print_match_card(pred, w)
+            counter[0] += 1
+            self._print_match_card(pred, w, counter[0])
             if i < len(matches) - 1:
                 # Separador ligero entre partidos de la misma competicion
                 print(f"  \u2502{'─' * w}\u2502")
@@ -351,13 +363,14 @@ class ConsoleUI:
         print(f"  \u2514{'─' * w}\u2518")
         print()
 
-    def _print_match_card(self, pred: MatchPrediction, w: int) -> None:
+    def _print_match_card(self, pred: MatchPrediction, w: int, index: int = 0) -> None:
         """Imprime la tarjeta de un partido dentro de un bloque."""
         # Linea en blanco
         print(f"  \u2502{' ' * w}\u2502")
 
-        # Titulo del partido
-        match_title = f"  {pred.home_team} vs {pred.away_team}"
+        # Titulo del partido con numero de indice
+        index_tag = f"[{index}] " if index > 0 else ""
+        match_title = f"  {index_tag}{pred.home_team} vs {pred.away_team}"
         print(f"  \u2502{self._pad(match_title, w)}\u2502")
 
         # Fecha
@@ -498,6 +511,45 @@ class ConsoleUI:
         if pred.prediction == "AWAY":
             return pred.away_team
         return "Empate"
+
+    # ------------------------------------------------------------------ #
+    # Selector de partido por numero
+    # ------------------------------------------------------------------ #
+
+    def prompt_match_selection(self, total: int) -> Optional[int]:
+        """
+        Solicita al usuario el numero de un partido para ver su detalle.
+
+        Args:
+            total: Cantidad total de partidos listados (indices 1..total).
+
+        Returns:
+            Entero 1-based con el partido elegido, o ``None`` si el
+            usuario presiona Enter sin escribir nada (volver al menu).
+        """
+        if total == 0:
+            return None
+        print()
+        try:
+            raw = input(
+                f"  Ver detalle (numero 1-{total}) o [Enter] para volver: "
+            ).strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return None
+
+        if not raw:
+            return None
+
+        try:
+            num = int(raw)
+            if 1 <= num <= total:
+                return num
+            self.print_error(f"Numero fuera de rango. Introduce un valor entre 1 y {total}.")
+        except ValueError:
+            self.print_error("Entrada no valida. Introduce un numero entero.")
+
+        return None
 
     # ------------------------------------------------------------------ #
     # Detalle de un partido

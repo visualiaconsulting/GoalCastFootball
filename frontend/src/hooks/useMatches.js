@@ -3,6 +3,8 @@ import {
   fetchCompetitions,
   fetchMatches,
   fetchPredictions,
+  fetchPrediction,
+  fetchMatchDetail,
   refreshData,
   fetchStatus,
 } from '../api/footballApi'
@@ -30,6 +32,10 @@ export function useMatches() {
   // ── Filtros & fase ─────────────────────────────────────────────────────
   const [selectedComp, setSelectedComp]   = useState(null)  // null = "Todas"
   const [phase, setPhase]                 = useState('overview') // 'overview' | 'predictions'
+
+  // Partido seleccionado para detalle (null = ninguno, objeto = datos cargados)
+  const [selectedMatch, setSelectedMatch] = useState(null)
+  const [loadingMatch, setLoadingMatch]   = useState(false)
 
   // Filtros de tabla (overview)
   const [filterComp, setFilterComp]       = useState(null)  // chip activo
@@ -105,6 +111,27 @@ export function useMatches() {
     setPhase('overview')
     setSelectedComp(null)
     setPredictions([])
+    setSelectedMatch(null)
+  }, [])
+
+  // ── Abrir detalle de un partido concreto ───────────────────────────────
+  const selectMatch = useCallback(async (matchId) => {
+    if (!matchId) return
+    setLoadingMatch(true)
+    setError(null)
+    try {
+      const data = await fetchPrediction(matchId)
+      setSelectedMatch(data)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setLoadingMatch(false)
+    }
+  }, [])
+
+  // ── Cerrar panel de detalle ────────────────────────────────────────────
+  const closeMatch = useCallback(() => {
+    setSelectedMatch(null)
   }, [])
 
   // ── Partidos filtrados (overview) ──────────────────────────────────────
@@ -162,6 +189,11 @@ export function useMatches() {
     // Fase
     phase,
     selectedComp,
+    // Detalle de partido
+    selectedMatch,
+    loadingMatch,
+    selectMatch,
+    closeMatch,
     // Filtros overview
     filterComp, setFilterComp,
     searchText, setSearchText,
